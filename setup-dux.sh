@@ -17,7 +17,7 @@ if [ -z "$TARGET_USER" ]; then
 fi
 TARGET_HOME=$(eval echo "~$TARGET_USER")
 
-echo "==> Installing full desktop stack on barebones Debian 13 for: $TARGET_USER"
+echo "==> Setting up barebones Debian 13 + labwc + Dux Shell + greetd/wlgreet for: $TARGET_USER"
 
 # 2. Install missing low-level base utilities (since 'standard system utilities' was unchecked)
 apt update && apt upgrade -y
@@ -42,7 +42,7 @@ locale-gen
 update-locale LANG=en_US.UTF-8
 
 # 3. Clean up any broken repo files
-rm -f /etc/apt/sources.list.d/dux* /etc/apt/sources.list.d/home-duxlabs*
+rm -f /etc/apt/sources.list.d/dux* /etc/apt/sources.list.d/home-duxlabs* /etc/apt/sources.list.d/trixie-backports.list
 rm -f /etc/apt/keyrings/duxlabs.gpg /etc/apt/keyrings/home-duxlabs*
 
 # 4. Add Dux Labs OBS APT repositories & BOTH official signing keys
@@ -58,12 +58,13 @@ curl -fsSL "https://download.opensuse.org/repositories/home:duxlabs-dev:dms/Debi
 
 echo "deb [signed-by=/etc/apt/keyrings/home-duxlabs-dev-dms.gpg] https://download.opensuse.org/repositories/home:/duxlabs-dev:/dms/Debian_13/ /" > /etc/apt/sources.list.d/home-duxlabs-dev-dms.list
 
-# 5. Install Virtio-GPU Mesa drivers, labwc, Dux Shell (dms), greetd, terminal, audio & fonts
+# 5. Install Virtio-GPU Mesa drivers, labwc, Dux Shell (dms), greetd, wlgreet, terminal, audio & fonts
 apt update
 apt install -y \
   dms \
   labwc \
   greetd \
+  wlgreet \
   foot \
   xwayland \
   mesa-utils \
@@ -83,36 +84,44 @@ apt install -y \
   fonts-dejavu-core \
   fonts-noto-color-emoji
 
-# Install dux-greeter if available in the OBS repo
-if apt-cache show dux-greeter >/dev/null 2>&1; then
-  apt install -y dux-greeter
-fi
-
-# 6. Configure greetd display manager
+# 6. Configure greetd + wlgreet (using labwc as the greeter compositor so sway is not needed)
 GREETD_USER=$(awk -F: '$1 ~ /^_?greetd$/ {print $1; exit}' /etc/passwd)
 GREETD_USER=${GREETD_USER:-_greetd}
 
-if command -v dux-greeter >/dev/null 2>&1; then
-  cat << GREET > /etc/greetd/config.toml
+mkdir -p /etc/greetd/labwc
+
+cat << 'WLGREET' > /etc/greetd/wlgreet.toml
+command = "labwc"
+output_mode = "all"
+scale = 1
+WLGREET
+
+cat << 'GREET_AUTO' > /etc/greetd/labwc/autostart
+wlgreet --config /etc/greetd/wlgreet.toml; labwc --exit
+GREET_AUTO
+chmod +x /etc/greetd/labwc/autostart
+
+cat << 'GREET_RC' > /etc/greetd/labwc/rc.xml
+<?xml version="1.0"?>
+<labwc_config>
+  <keyboard>
+    <default />
+  </keyboard>
+</labwc_config>
+GREET_RC
+
+cat << GREET_CONF > /etc/greetd/config.toml
 [terminal]
 vt = 1
 
 [default_session]
-command = "dux-greeter --compositor labwc"
+command = "labwc -C /etc/greetd/labwc"
 user = "$GREETD_USER"
-GREET
-else
-  cat << GREET > /etc/greetd/config.toml
-[terminal]
-vt = 1
+GREET_CONF
 
-[default_session]
-command = "agreety --cmd labwc"
-user = "$GREETD_USER"
-GREET
-fi
+chown -R "$GREETD_USER:$GREETD_USER" /etc/greetd
 
-# 7. Configure labwc with MacBook Option-key (A-) shortcuts
+# 7. Configure labwc for the normal user (MacBook Option-key shortcuts)
 mkdir -p "$TARGET_HOME/.config/labwc"
 
 cat << 'ENV' > "$TARGET_HOME/.config/labwc/environment"
@@ -155,6 +164,6 @@ systemctl enable --now NetworkManager
 systemctl enable greetd
 
 echo "========================================================"
-echo "Barebones Debian + labwc + Dux Shell setup complete!"
+echo "Barebones Debian + labwc + Dux Shell + greetd/wlgreet setup complete!"
 echo "Type: reboot"
 echo "========================================================"
