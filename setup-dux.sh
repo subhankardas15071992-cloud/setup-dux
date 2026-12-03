@@ -52,7 +52,7 @@ curl -fsSL https://opensuse.org | \
   gpg --dearmor -o /etc/apt/keyrings/duxlabs.gpg
 
 cat << 'EOF' > /etc/apt/sources.list.d/dux-repo.list
-deb [signed-by=/etc/apt/keyrings/duxlabs.gpg] https://opensuse.org /
+deb [signed-by=/etc/apt/keyrings/duxlabs.gpg] https://download.opensuse.org/repositories/home:/duxlabs-dev:/dux-repo/Debian_13/ /
 EOF
 
 cat << 'EOF' > /etc/apt/sources.list.d/dux-dms.list
